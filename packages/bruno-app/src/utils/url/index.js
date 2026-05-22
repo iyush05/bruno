@@ -49,17 +49,32 @@ export const parsePathParams = (url) => {
     // 1. EntitySet('key') or EntitySet(key)
     // 2. EntitySet(Key1=value1,Key2=value2)
     // 3. Function(param=value)
-    if (!/^[A-Za-z0-9_.-]+\([^)]*\)$/.test(segment)) {
+    if (/^[A-Za-z0-9_.-]+\([^)]*\)$/.test(segment)) {
+      const paramRegex = /[:]([a-zA-Z_]\w*)/g;
+      let match;
+      while ((match = paramRegex.exec(segment))) {
+        if (!match[1]) continue;
+
+        let name = match[1].replace(/[')"`]+$/, '');
+        name = name.replace(/^[('"`]+/, '');
+        if (name && !foundParams.has(name)) {
+          foundParams.add(name);
+        }
+      }
       return;
     }
 
-    const paramRegex = /[:]([a-zA-Z_]\w*)/g;
-    let match;
-    while ((match = paramRegex.exec(segment))) {
-      if (!match[1]) continue;
-
-      let name = match[1].replace(/[')"`]+$/, '');
-      name = name.replace(/^[('"`]+/, '');
+    // Embedded path parameters within a segment (e.g., v:version)
+    // Matches :paramName when preceded by a letter character
+    // Skip segments with multiple colons (URN-like patterns such as urn:isbn:123)
+    const colonCount = (segment.match(/:/g) || []).length;
+    if (colonCount !== 1) {
+      return;
+    }
+    const embeddedParamRegex = /(?<=[a-zA-Z]):([a-zA-Z_]\w*)/g;
+    let embeddedMatch;
+    while ((embeddedMatch = embeddedParamRegex.exec(segment))) {
+      const name = embeddedMatch[1];
       if (name && !foundParams.has(name)) {
         foundParams.add(name);
       }
@@ -127,23 +142,41 @@ export const interpolateUrlPathParams = (url, params, variables = {}, options = 
         // 1. EntitySet('key') or EntitySet(key)
         // 2. EntitySet(Key1=value1,Key2=value2)
         // 3. Function(param=value)
-        if (!/^[A-Za-z0-9_.-]+\([^)]*\)$/.test(segment)) {
-          return segment;
+        if (/^[A-Za-z0-9_.-]+\([^)]*\)$/.test(segment)) {
+          const regex = /[:]([a-zA-Z_]\w*)/g;
+          let match;
+          let result = segment;
+          while ((match = regex.exec(segment))) {
+            if (!match[1]) continue;
+
+            let name = match[1].replace(/[')"`]+$/, '');
+            name = name.replace(/^[('"`]+/, '');
+            if (!name) continue;
+
+            const pathParam = params.find((p) => p?.name === name && p?.type === 'path');
+            if (pathParam) {
+              result = result.replace(':' + match[1], pathParam.value);
+            }
+          }
+          return result;
         }
 
-        const regex = /[:]([a-zA-Z_]\w*)/g;
-        let match;
+        // Embedded path parameters within a segment (e.g., v:version)
+        // Matches :paramName when preceded by a letter character
+        // Skip segments with multiple colons (URN-like patterns such as urn:isbn:123)
+        const colonCount = (segment.match(/:/g) || []).length;
+        if (colonCount !== 1) {
+          return segment;
+        }
+        const embeddedParamRegex = /(?<=[a-zA-Z]):([a-zA-Z_]\w*)/g;
+        let embeddedMatch;
         let result = segment;
-        while ((match = regex.exec(segment))) {
-          if (!match[1]) continue;
-
-          let name = match[1].replace(/[')"`]+$/, '');
-          name = name.replace(/^[('"`]+/, '');
+        while ((embeddedMatch = embeddedParamRegex.exec(segment))) {
+          const name = embeddedMatch[1];
           if (!name) continue;
-
           const pathParam = params.find((p) => p?.name === name && p?.type === 'path');
           if (pathParam) {
-            result = result.replace(':' + match[1], pathParam.value);
+            result = result.replace(':' + name, pathParam.value);
           }
         }
         return result;

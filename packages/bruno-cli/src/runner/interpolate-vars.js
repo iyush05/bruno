@@ -169,7 +169,27 @@ const interpolateVars = (request, envVariables = {}, runtimeVariables = {}, proc
           }
           return '/' + result;
         }
-        return '/' + path;
+
+        // Embedded path parameters within a segment (e.g., v:version)
+        // Matches :paramName when preceded by a letter character
+        // Skip segments with multiple colons (URN-like patterns such as urn:isbn:123)
+        const colonCount = (path.match(/:/g) || []).length;
+        if (colonCount !== 1) {
+          return '/' + path;
+        }
+        const embeddedParamRegex = /(?<=[a-zA-Z]):([a-zA-Z_]\w*)/g;
+        let embeddedMatch;
+        let result = path;
+        while ((embeddedMatch = embeddedParamRegex.exec(path))) {
+          const name = embeddedMatch[1];
+          if (name) {
+            const existingPathParam = request.pathParams.find((param) => param.name === name);
+            if (existingPathParam) {
+              result = result.replace(':' + name, existingPathParam.value);
+            }
+          }
+        }
+        return '/' + result;
       })
       .join('');
 

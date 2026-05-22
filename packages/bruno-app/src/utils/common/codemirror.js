@@ -54,6 +54,7 @@ export const defineCodeMirrorBrunoVariablesMode = (_variables, mode, highlightPa
 
     const urlPathParamsOverlay = {
       token: function (stream) {
+        // Check for traditional path parameters (/:param)
         if (stream.match('/:', true)) {
           let ch;
           let word = '';
@@ -76,7 +77,43 @@ export const defineCodeMirrorBrunoVariablesMode = (_variables, mode, highlightPa
             return `variable-${status} ${randomClass}`;
           }
         }
-        stream.skipTo('/:') || stream.skipToEnd();
+
+        // Check for embedded path parameters (e.g., v:version)
+        // Look for ':' preceded by a letter and followed by a valid identifier start
+        let ch;
+        while ((ch = stream.next()) != null) {
+          if (ch === ':') {
+            // Check if preceded by a letter (peek at what we already consumed)
+            const currentPos = stream.pos;
+            const lineContent = stream.string;
+            const prevChar = lineContent[currentPos - 2]; // -2 because pos is after consuming ':'
+            if (prevChar && /[a-zA-Z]/.test(prevChar)) {
+              // Check if followed by a valid identifier start character
+              const nextChar = stream.peek();
+              if (nextChar && /[a-zA-Z_]/.test(nextChar)) {
+                // Consume the identifier
+                let word = '';
+                while ((ch = stream.next()) != null) {
+                  if (!/\w/.test(ch)) {
+                    stream.backUp(1);
+                    break;
+                  }
+                  word += ch;
+                }
+                if (word) {
+                  const found = pathFoundInVariables(word, pathParams);
+                  const status = found ? 'valid' : 'invalid';
+                  const randomClass = `random-${(Math.random() + 1).toString(36).substring(9)}`;
+                  return `variable-${status} ${randomClass}`;
+                }
+              }
+            }
+          }
+          // Check if we're about to hit a '/:', if so, stop so the '/: branch can handle it
+          if (ch === '/' && stream.peek() === ':') {
+            return null;
+          }
+        }
         return null;
       }
     };

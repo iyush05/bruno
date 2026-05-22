@@ -224,7 +224,7 @@ export const renderVarInfo = (token, options) => {
       value: variableValue || '',
       data: null
     };
-  } else if (token.string.startsWith('/:')) {
+  } else if (token.string.startsWith('/:') || token.string.startsWith(':')) {
     scopeInfo = {
       type: 'pathParam',
       value: variableValue || '',
@@ -828,6 +828,29 @@ if (!SERVER_RENDERED) {
         }
       }
     }
+
+    // ---------- 3) MODE: Embedded Path Parameter (e.g., v:version) ----------
+    // Look for :paramName preceded by a letter at the cursor position
+    const embeddedParamRegex = /(?<=[a-zA-Z]):([a-zA-Z_]\w*)/g;
+    let embeddedMatch;
+    while ((embeddedMatch = embeddedParamRegex.exec(line))) {
+      const colonPos = embeddedMatch.index;
+      const paramEnd = colonPos + embeddedMatch[0].length;
+      // Check if cursor is within this embedded param range (including the colon)
+      if (pos.ch >= colonPos && pos.ch < paramEnd) {
+        const fullVariableString = ':' + embeddedMatch[1];
+        const token = {
+          string: fullVariableString,
+          start: colonPos,
+          end: paramEnd
+        };
+        const brunoVarInfo = renderVarInfo(token, options);
+        if (brunoVarInfo) {
+          showPopup(cm, box, brunoVarInfo);
+          return; // EXIT: Popup shown
+        }
+      }
+    }
   }
 
   function showPopup(cm, box, brunoVarInfo) {
@@ -1019,6 +1042,13 @@ export const extractVariableInfo = (str, variables) => {
   } else if (str.startsWith('/:')) {
     variableName = str.replace('/:', '').trim();
     // Don't return empty variable names
+    if (!variableName) {
+      return { variableName: undefined, variableValue: undefined };
+    }
+    variableValue = variables?.pathParams?.[variableName];
+  } else if (str.startsWith(':')) {
+    // Embedded path parameter (e.g., :version from v:version)
+    variableName = str.slice(1).trim();
     if (!variableName) {
       return { variableName: undefined, variableValue: undefined };
     }

@@ -181,6 +181,62 @@ describe('interpolate-vars: interpolateVars', () => {
         const result = interpolateVars(request, null, null, null);
         expect(result.url).toBe('http://example.com/Category(\'foobar\')/Item(1)/foobar/Tags(%22tag%20test%22)');
       });
+
+      it('updates the path with embedded path params (e.g., v:version)', async () => {
+        const request = {
+          method: 'GET',
+          url: 'http://example.com/api/v:version/physical-activity',
+          pathParams: [
+            {
+              type: 'path',
+              name: 'version',
+              value: '1'
+            }
+          ]
+        };
+
+        const result = interpolateVars(request, null, null, null);
+        expect(result.url).toBe('http://example.com/api/v1/physical-activity');
+      });
+
+      it('updates the path with mix of traditional and embedded path params', async () => {
+        const request = {
+          method: 'GET',
+          url: 'http://example.com/api/v:version/:id/endpoint',
+          pathParams: [
+            {
+              type: 'path',
+              name: 'version',
+              value: '2'
+            },
+            {
+              type: 'path',
+              name: 'id',
+              value: '456'
+            }
+          ]
+        };
+
+        const result = interpolateVars(request, null, null, null);
+        expect(result.url).toBe('http://example.com/api/v2/456/endpoint');
+      });
+
+      it('does NOT substitute digit:word as embedded path param', async () => {
+        const request = {
+          method: 'GET',
+          url: 'http://example.com/start/1:something/form',
+          pathParams: [
+            {
+              type: 'path',
+              name: 'something',
+              value: 'test'
+            }
+          ]
+        };
+
+        const result = interpolateVars(request, null, null, null);
+        expect(result.url).toBe('http://example.com/start/1:something/form');
+      });
     });
 
     describe('With process environment variables', () => {

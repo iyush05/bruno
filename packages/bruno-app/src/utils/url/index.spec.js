@@ -180,6 +180,37 @@ describe('Url Utils - parsePathParams', () => {
     const params = parsePathParams('https://example.com/start/1:2:AHLS-HASD/form');
     expect(params).toEqual([]);
   });
+
+  it('should parse embedded path params within a segment (e.g., v:version)', () => {
+    const params = parsePathParams('/api/v:version/physical-activity');
+    expect(params).toEqual([{ name: 'version', value: '' }]);
+  });
+
+  it('should parse embedded path params in full URLs', () => {
+    const params = parsePathParams('https://example.com/api/v:version/endpoint');
+    expect(params).toEqual([{ name: 'version', value: '' }]);
+  });
+
+  it('should parse multiple embedded path params', () => {
+    const params = parsePathParams('https://example.com/api/v:version/prefix:name/endpoint');
+    expect(params).toEqual([
+      { name: 'version', value: '' },
+      { name: 'name', value: '' }
+    ]);
+  });
+
+  it('should parse mix of traditional and embedded path params', () => {
+    const params = parsePathParams('https://example.com/api/v:version/:id/endpoint');
+    expect(params).toEqual([
+      { name: 'version', value: '' },
+      { name: 'id', value: '' }
+    ]);
+  });
+
+  it('should NOT treat digit:word as embedded path param', () => {
+    const params = parsePathParams('https://example.com/api/1:something/endpoint');
+    expect(params).toEqual([]);
+  });
 });
 
 describe('Url Utils - URN parsing', () => {
@@ -476,5 +507,61 @@ describe('Url Utils - interpolateUrlPathParams with { raw: true }', () => {
     const result = interpolateUrlPathParams(url, params, {}, { raw: true });
 
     expect(result).toEqual('https://example.com/api/:id');
+  });
+});
+
+describe('Url Utils - embedded path params (e.g., v:version)', () => {
+  it('should interpolate embedded path param in segment', () => {
+    const url = 'https://example.com/api/v:version/physical-activity';
+    const params = [{ name: 'version', type: 'path', enabled: true, value: '1' }];
+    const expectedUrl = 'https://example.com/api/v1/physical-activity';
+
+    const result = interpolateUrlPathParams(url, params);
+
+    expect(result).toEqual(expectedUrl);
+  });
+
+  it('should interpolate multiple embedded path params', () => {
+    const url = 'https://example.com/api/v:version/prefix:name/endpoint';
+    const params = [
+      { name: 'version', type: 'path', enabled: true, value: '2' },
+      { name: 'name', type: 'path', enabled: true, value: 'test' }
+    ];
+    const expectedUrl = 'https://example.com/api/v2/prefixtest/endpoint';
+
+    const result = interpolateUrlPathParams(url, params);
+
+    expect(result).toEqual(expectedUrl);
+  });
+
+  it('should interpolate mix of traditional and embedded params', () => {
+    const url = 'https://example.com/api/v:version/:id/endpoint';
+    const params = [
+      { name: 'version', type: 'path', enabled: true, value: '3' },
+      { name: 'id', type: 'path', enabled: true, value: '456' }
+    ];
+    const expectedUrl = 'https://example.com/api/v3/456/endpoint';
+
+    const result = interpolateUrlPathParams(url, params);
+
+    expect(result).toEqual(expectedUrl);
+  });
+
+  it('should interpolate embedded path params with raw option', () => {
+    const url = 'https://example.com/api/v:version/endpoint';
+    const params = [{ name: 'version', type: 'path', enabled: true, value: '1' }];
+
+    const result = interpolateUrlPathParams(url, params, {}, { raw: true });
+
+    expect(result).toEqual('https://example.com/api/v1/endpoint');
+  });
+
+  it('should NOT interpolate digit:word as embedded path param', () => {
+    const url = 'https://example.com/api/1:something/endpoint';
+    const params = [{ name: 'something', type: 'path', enabled: true, value: 'test' }];
+
+    const result = interpolateUrlPathParams(url, params);
+
+    expect(result).toEqual('https://example.com/api/1:something/endpoint');
   });
 });
